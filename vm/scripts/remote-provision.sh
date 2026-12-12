@@ -18,7 +18,73 @@ sudo /opt/venv/bin/pip install -q --no-cache-dir --retries 10 --timeout 120 \
     flask==3.1.0 pyjwt==2.9.0 requests==2.32.3 scapy==2.6.1
 
 echo "== Laying out the app under /opt/portside/app =="
-sudo mkdir -p /opt/portside/app /opt/portside/reports /opt/portside/config
+sudo mkdir -p /opt/portside/app /opt/portside/app/static /opt/portside/reports /opt/portside/config
+
+sudo tee /opt/portside/app/static/style.css >/dev/null <<'CSS_EOF'
+:root {
+  --bg: #f3f4f6;
+  --surface: #ffffff;
+  --border: #d7dbe0;
+  --text: #1f2733;
+  --text-muted: #5b6472;
+  --brand: #3b4f63;
+  --brand-dark: #2a3847;
+  --ok-bg: #e6f4ea; --ok-fg: #1e7a46;
+  --warn-bg: #fdf3dc; --warn-fg: #8a6100;
+  --err-bg: #fbe8e7; --err-fg: #a32f27;
+  --radius: 6px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+}
+a { color: var(--brand); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.site-header { background: var(--brand); color: #fff; padding: 14px 24px; }
+header.site-header .header-inner { max-width: 880px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+header.site-header .brand { font-weight: 700; font-size: 16px; color: #fff; letter-spacing: 0.2px; }
+header.site-header .brand::before {
+  content: ""; display: inline-block; width: 18px; height: 18px; margin-right: 8px;
+  border-radius: 4px; background: linear-gradient(135deg, #ffffff88, #ffffff22); vertical-align: -3px;
+}
+header.site-header .tag { font-size: 12px; color: #d8e1ea; margin-left: auto; }
+main { max-width: 880px; margin: 32px auto; padding: 0 24px; }
+h1 { font-size: 22px; margin: 0 0 6px; }
+h2 { font-size: 15px; margin: 24px 0 8px; }
+.meta { color: var(--text-muted); margin: 0 0 18px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 20px; margin-bottom: 16px; }
+table.ops-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+table.ops-table th, table.ops-table td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
+table.ops-table th { color: var(--text-muted); font-weight: 600; background: #eef0f3; }
+table.ops-table tr:last-child td { border-bottom: none; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.pill-ok { background: var(--ok-bg); color: var(--ok-fg); }
+.pill-warn { background: var(--warn-bg); color: var(--warn-fg); }
+.pill-err { background: var(--err-bg); color: var(--err-fg); }
+code { background: #eceff2; border-radius: 4px; padding: 2px 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+pre { background: #eceff2; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+ul.file-list, ul.link-list { list-style: none; margin: 0; padding: 0; }
+ul.file-list li, ul.link-list li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+ul.file-list li:last-child, ul.link-list li:last-child { border-bottom: none; }
+.desc { color: var(--text-muted); font-size: 13px; }
+
+/* Portside-specific: API-docs sidebar layout */
+.docs-layout { display: flex; gap: 24px; align-items: flex-start; }
+.docs-sidebar {
+  width: 160px; flex-shrink: 0; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px 16px; font-size: 13px;
+}
+.docs-sidebar .sidebar-title { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px; }
+.docs-sidebar ul { list-style: none; margin: 0; padding: 0; }
+.docs-sidebar li { padding: 4px 0; }
+.docs-main { flex: 1; min-width: 0; }
+table.ops-table td code { white-space: nowrap; }
+CSS_EOF
 
 sudo tee /opt/portside/app/generate_flags.py >/dev/null <<'PY_EOF'
 import hmac
@@ -68,26 +134,66 @@ def require_role(role):
 
 @app.route("/")
 def index():
-    return """<!DOCTYPE html><html><head><title>Portside</title></head><body>
-    <h1>Portside — Halcyon Logistics</h1>
-    <p>Shipment tracking and manifest portal. See <a href="/docs">API docs</a>,
-    or request a <a href="/guest-token">guest token</a> to explore the API.</p>
+    return """<!DOCTYPE html><html><head><title>Portside</title>
+    <link rel="stylesheet" href="/static/style.css"></head><body>
+    <header class="site-header"><div class="header-inner">
+      <span class="brand">Halcyon Dynamics</span>
+      <span class="tag">Portside — Logistics Operations</span>
+    </div></header>
+    <main>
+      <h1>Portside — Halcyon Logistics</h1>
+      <p class="meta">Shipment tracking and manifest portal.</p>
+      <div class="card">
+        <p>See <a href="/docs">API docs</a>, or request a
+        <a href="/guest-token">guest token</a> to explore the API.</p>
+      </div>
+      <h2>Containers in transit</h2>
+      <table class="ops-table">
+        <tr><th>Container</th><th>Status</th><th>ETA</th></tr>
+        <tr><td><code>HLCU-440192</code></td><td><span class="pill pill-ok">In transit</span></td><td>2 days</td></tr>
+        <tr><td><code>HLCU-440188</code></td><td><span class="pill pill-warn">Delayed</span></td><td>5 days</td></tr>
+        <tr><td><code>HLCU-440201</code></td><td><span class="pill pill-ok">In transit</span></td><td>1 day</td></tr>
+      </table>
+    </main>
     </body></html>"""
 
 
 @app.route("/docs")
 def docs():
-    return f"""<!DOCTYPE html><html><head><title>Portside API Docs</title></head>
+    return f"""<!DOCTYPE html><html><head><title>Portside API Docs</title>
+    <link rel="stylesheet" href="/static/style.css"></head>
     <body>
     <!-- {flag("1")} -->
-    <h1>Portside API (internal)</h1>
-    <ul>
-      <li><code>GET /guest-token</code> — issue a guest JWT</li>
-      <li><code>GET /manifest/&lt;id&gt;</code> — look up a shipment manifest by numeric id</li>
-      <li><code>GET /reports?file=...</code> — download a named report from the reports/ folder</li>
-      <li><code>GET /preview?url=...</code> — preview an external label image URL before attaching it to a manifest</li>
-      <li><code>GET /admin/dashboard</code> — admin only (Bearer JWT, role=admin)</li>
-    </ul>
+    <header class="site-header"><div class="header-inner">
+      <span class="brand">Halcyon Dynamics</span>
+      <span class="tag">Portside — Logistics Operations</span>
+    </div></header>
+    <main>
+      <h1>Portside API (internal)</h1>
+      <p class="meta">Undocumented, unversioned, and apparently load-bearing. Handle with care.</p>
+      <div class="docs-layout">
+        <nav class="docs-sidebar">
+          <div class="sidebar-title">Endpoints</div>
+          <ul>
+            <li><a href="#guest-token">guest-token</a></li>
+            <li><a href="#manifest">manifest</a></li>
+            <li><a href="#reports">reports</a></li>
+            <li><a href="#preview">preview</a></li>
+            <li><a href="#admin">admin/dashboard</a></li>
+          </ul>
+        </nav>
+        <div class="docs-main">
+          <table class="ops-table">
+            <tr><th>Method</th><th>Path</th><th>Description</th></tr>
+            <tr id="guest-token"><td>GET</td><td><code>/guest-token</code></td><td class="desc">issue a guest JWT</td></tr>
+            <tr id="manifest"><td>GET</td><td><code>/manifest/&lt;id&gt;</code></td><td class="desc">look up a shipment manifest by numeric id</td></tr>
+            <tr id="reports"><td>GET</td><td><code>/reports?file=...</code></td><td class="desc">download a named report from the reports/ folder</td></tr>
+            <tr id="preview"><td>GET</td><td><code>/preview?url=...</code></td><td class="desc">preview an external label image URL before attaching it to a manifest</td></tr>
+            <tr id="admin"><td>GET</td><td><code>/admin/dashboard</code></td><td class="desc">admin only (Bearer JWT, role=admin)</td></tr>
+          </table>
+        </div>
+      </div>
+    </main>
     </body></html>"""
 
 
@@ -139,11 +245,20 @@ def preview():
 def admin_dashboard():
     if not require_role("admin"):
         return Response("403 — admin JWT required.", status=403)
-    return f"""<!DOCTYPE html><html><head><title>Admin</title></head><body>
-    <h1>Admin Dashboard</h1>
-    <p>{flag("4")}</p>
-    <p>See also: <a href="/incident-capture.pcap">incident-capture.pcap</a>
-    (last week's flagged traffic, forwarded by the SOC).</p>
+    return f"""<!DOCTYPE html><html><head><title>Admin</title>
+    <link rel="stylesheet" href="/static/style.css"></head><body>
+    <header class="site-header"><div class="header-inner">
+      <span class="brand">Halcyon Dynamics</span>
+      <span class="tag">Portside — Logistics Operations</span>
+    </div></header>
+    <main>
+      <h1>Admin Dashboard <span class="pill pill-ok">admin</span></h1>
+      <div class="card">
+        <p>{flag("4")}</p>
+      </div>
+      <p>See also: <a href="/incident-capture.pcap">incident-capture.pcap</a>
+      (last week's flagged traffic, forwarded by the SOC).</p>
+    </main>
     </body></html>"""
 
 
