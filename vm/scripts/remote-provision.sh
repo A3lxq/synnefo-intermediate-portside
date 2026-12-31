@@ -17,6 +17,16 @@ sudo python3 -m venv /opt/venv
 sudo /opt/venv/bin/pip install -q --no-cache-dir --retries 10 --timeout 120 \
     flask==3.1.0 pyjwt==2.9.0 requests==2.32.3 scapy==2.6.1
 
+echo "== Service account for app.py/diag.py (neither should run as root) =="
+# Both services have no-sanitization raw file reads (reports LFI,
+# config/secrets.txt) and diag.py's /run is a deliberate RCE backdoor
+# behind the app.py SSRF -- the flag7/flag10 chain is built around that
+# RCE landing as a low-privilege foothold, then needing the separate
+# setcap cap_setuid+ep misconfig on python3 (flag10) to actually reach
+# root. Running the services as root themselves skips that second step
+# entirely.
+sudo id -u svc >/dev/null 2>&1 || sudo useradd -r -M -s /usr/sbin/nologin svc
+
 echo "== Laying out the app under /opt/portside/app =="
 sudo mkdir -p /opt/portside/app /opt/portside/app/static /opt/portside/reports /opt/portside/config
 
@@ -409,6 +419,7 @@ After=network.target
 
 [Service]
 Type=simple
+User=svc
 ExecStart=/opt/venv/bin/python3 /opt/portside/app/app.py
 WorkingDirectory=/opt/portside/app
 Environment=CTF_SECRET=$RELEASE_SECRET
@@ -417,6 +428,12 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 EOF
+# systemd reads Environment= as root before dropping to User=, but the
+# unit file itself defaults to world-readable (644) -- lock it down so
+# CTF_SECRET can't just be read straight off disk (directly, or via
+# app.py's own /reports?file= LFI, which now runs as the unprivileged
+# svc user and can only read what svc can read).
+sudo chmod 640 /etc/systemd/system/portside-app.service
 
 sudo tee /etc/systemd/system/portside-diag.service >/dev/null <<EOF
 [Unit]
@@ -425,6 +442,7 @@ After=network.target
 
 [Service]
 Type=simple
+User=svc
 ExecStart=/opt/venv/bin/python3 /opt/portside/app/diag.py
 WorkingDirectory=/opt/portside/app
 Environment=CTF_SECRET=$RELEASE_SECRET
@@ -433,6 +451,7 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 EOF
+sudo chmod 640 /etc/systemd/system/portside-diag.service
 
 sudo systemctl daemon-reload
 sudo systemctl enable portside-app portside-diag

